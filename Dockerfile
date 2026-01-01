@@ -28,8 +28,11 @@ WORKDIR /app
 # Install development tools
 RUN apk add --no-cache git ca-certificates tzdata
 
-# Install air for hot reload
-RUN go install github.com/cosmtrek/air@latest
+# For development, copy the already-built binary from the builder stage
+# and run it. This avoids installing `air` inside the image and keeps
+# the development container runnable. Hot-reload can be re-enabled later
+# by installing the appropriate `air` binary or running `air` from the host.
+COPY --from=builder /app/bin/chartwise-api /usr/local/bin/chartwise-api
 
 # Copy go mod files
 COPY go.mod go.sum ./
@@ -43,8 +46,8 @@ COPY . .
 # Expose port (default 8080, can be overridden)
 EXPOSE 8080
 
-# Use air for hot reload during development
-CMD ["air", "-c", ".air.toml"]
+# Run the built binary in development by default
+CMD ["chartwise-api"]
 
 # Stage 3: Production stage (minimal image)
 FROM alpine:latest AS production

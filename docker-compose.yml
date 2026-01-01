@@ -22,7 +22,9 @@ services:
       - /app/.git
       - /app/.vscode
     working_dir: /app
-    command: air -c .air.toml
+    # For development with hot-reload, `air` would be used here. Air is not
+    # installed in the image by default, so run the built binary instead.
+    command: chartwise-api
     networks:
       - chartwise-network
     restart: unless-stopped
@@ -55,6 +57,7 @@ services:
 networks:
   chartwise-network:
     driver: bridge
-
-volumes:
-  # postgres_data:
+# No named volumes are defined for development compose. If you need persisted volumes
+# for services like Postgres, uncomment and configure the block below:
+# volumes:
+#   postgres_data:
