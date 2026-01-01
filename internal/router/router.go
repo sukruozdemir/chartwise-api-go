@@ -69,6 +69,10 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 			})
 		})
 
+		// Exchange routes
+		exHandler := &handler.ExchangeHandler{}
+		exHandler.RegisterRoutes(v1)
+
 		// TODO: Add your API routes here
 		// Example: charts := v1.Group("/charts")
 		// charts.GET("", h.ListCharts)
