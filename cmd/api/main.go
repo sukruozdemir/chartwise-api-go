@@ -51,9 +51,7 @@ func main() {
 
 	// Start server in a goroutine
 	go func() {
-		appLogger.Info(fmt.Sprintf("Server listening on port %s", cfg.App.Port),
-			"url", fmt.Sprintf("http://localhost:%s", cfg.App.Port),
-		)
+		appLogger.Infof("Server listening on http://localhost:%s", cfg.App.Port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			appLogger.Fatal("Failed to start server", "error", err)
 		}
