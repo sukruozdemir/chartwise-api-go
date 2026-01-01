@@ -48,3 +48,58 @@ logs/
 .air.toml.local
 build-errors.log
 
+# Go build outputs
+bin/
+*.exe
+*.exe~
+
+# Go module cache
+Godeps/
+
+# Test output
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Dependency directories
+vendor/
+
+# IDEs and editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+build/
+
+# Docker
+docker-compose.override.yml
+Dockerfile.local
+
+# EditorConfig and project-level files
+*.iml
+.project
+.classpath
+
+# Tools
+.cache/
+.air/
+
+
