@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: chartwise-api-dev
+    ports:
+      - "8080:8080"
+    environment:
+      - APP_ENV=development
+      - APP_PORT=8080
+      - LOG_LEVEL=debug
+      - LOG_FORMAT=console
+    volumes:
+      # Mount the entire project for hot reload
+      - .:/app
+      # Exclude node_modules and bin from sync
+      - /app/bin
+      - /app/.git
+      - /app/.vscode
+    working_dir: /app
+    command: air -c .air.toml
+    networks:
+      - chartwise-network
+    restart: unless-stopped
+
+  # Uncomment and configure additional services as needed:
+  # database:
+  #   image: postgres:15-alpine
+  #   container_name: chartwise-db-dev
+  #   environment:
+  #     - POSTGRES_USER=chartwise
+  #     - POSTGRES_PASSWORD=dev_password
+  #     - POSTGRES_DB=chartwise_dev
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   networks:
+  #     - chartwise-network
+  #   restart: unless-stopped
+
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: chartwise-redis-dev
+  #   ports:
+  #     - "6379:6379"
+  #   networks:
+  #     - chartwise-network
+  #   restart: unless-stopped
+
+networks:
+  chartwise-network:
+    driver: bridge
+
+volumes:
+  # postgres_data:
