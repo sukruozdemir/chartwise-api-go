@@ -39,7 +39,11 @@ func (h *Handler) HealthCheck(c *gin.Context) {
 		"name":    h.config.App.Name,
 	}
 
-	c.JSON(http.StatusOK, healthData)
+	c.JSON(http.StatusOK, dto.SuccessResponse{
+		Success: true,
+		Message: "Success",
+		Data:    healthData,
+	})
 }
 
 // Ready handles readiness check endpoint
@@ -56,7 +60,11 @@ func (h *Handler) Ready(c *gin.Context) {
 		"ready": true,
 	}
 
-	c.JSON(http.StatusOK, readinessData)
+	c.JSON(http.StatusOK, dto.SuccessResponse{
+		Success: true,
+		Message: "Ready",
+		Data:    readinessData,
+	})
 }
 
 // Info returns API information
@@ -75,7 +83,11 @@ func (h *Handler) Info(c *gin.Context) {
 		"api_version": "v1",
 	}
 
-	c.JSON(http.StatusOK, infoData)
+	c.JSON(http.StatusOK, dto.SuccessResponse{
+		Success: true,
+		Message: "Info",
+		Data:    infoData,
+	})
 }
 
 // NotFoundHandler handles 404 errors

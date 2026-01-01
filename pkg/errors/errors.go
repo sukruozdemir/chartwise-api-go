@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Common application errors
+// Sentinel errors for common application error types.
 var (
 	ErrNotFound       = errors.New("resource not found")
 	ErrUnauthorized   = errors.New("unauthorized")
@@ -18,7 +18,7 @@ var (
 	ErrValidation     = errors.New("validation error")
 )
 
-// AppError represents an application error with HTTP status code
+// AppError represents an application error with HTTP status code and optional details.
 type AppError struct {
 	Err        error
 	Message    string
@@ -26,6 +26,7 @@ type AppError struct {
 	Details    interface{}
 }
 
+// Error implements the error interface.
 func (e *AppError) Error() string {
 	if e.Message != "" {
 		return e.Message
@@ -33,31 +34,32 @@ func (e *AppError) Error() string {
 	return e.Err.Error()
 }
 
-// New creates a new AppError
-func New(statusCode int, message string, details interface{}) *AppError {
+// New creates a new AppError with the given HTTP status code, message, and optional details.
+func New(statusCode int, msg string, details interface{}) *AppError {
 	return &AppError{
-		Err:        errors.New(message),
-		Message:    message,
+		Err:        errors.New(msg),
+		Message:    msg,
 		StatusCode: statusCode,
 		Details:    details,
 	}
 }
 
-// Wrap wraps an existing error with additional context
-func Wrap(err error, message string) *AppError {
+// Wrap wraps an existing error with a message and maps it to an AppError.
+// If the error is already an AppError, it preserves the status code.
+func Wrap(err error, msg string) *AppError {
 	var appErr *AppError
 	if errors.As(err, &appErr) {
-		appErr.Message = message
+		appErr.Message = msg
 		return appErr
 	}
 	return &AppError{
 		Err:        err,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusInternalServerError,
 	}
 }
 
-// NotFound creates a not found error
+// NotFound creates a 404 Not Found error for the given resource.
 func NotFound(resource string) *AppError {
 	return &AppError{
 		Err:        ErrNotFound,
@@ -66,124 +68,155 @@ func NotFound(resource string) *AppError {
 	}
 }
 
-// BadRequest creates a bad request error
-func BadRequest(message string) *AppError {
+// BadRequest creates a 400 Bad Request error.
+func BadRequest(msg string) *AppError {
 	return &AppError{
 		Err:        ErrBadRequest,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusBadRequest,
 	}
 }
 
-// Unauthorized creates an unauthorized error
-func Unauthorized(message string) *AppError {
+// Unauthorized creates a 401 Unauthorized error.
+func Unauthorized(msg string) *AppError {
 	return &AppError{
 		Err:        ErrUnauthorized,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusUnauthorized,
 	}
 }
 
-// Forbidden creates a forbidden error
-func Forbidden(message string) *AppError {
+// Forbidden creates a 403 Forbidden error.
+func Forbidden(msg string) *AppError {
 	return &AppError{
 		Err:        ErrForbidden,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusForbidden,
 	}
 }
 
-// InternalServer creates an internal server error
-func InternalServer(message string) *AppError {
+// InternalServer creates a 500 Internal Server Error.
+func InternalServer(msg string) *AppError {
 	return &AppError{
 		Err:        ErrInternalServer,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusInternalServerError,
 	}
 }
 
-// Conflict creates a conflict error
-func Conflict(message string) *AppError {
+// Conflict creates a 409 Conflict error.
+func Conflict(msg string) *AppError {
 	return &AppError{
 		Err:        ErrConflict,
-		Message:    message,
+		Message:    msg,
 		StatusCode: http.StatusConflict,
 	}
 }
 
-// ValidationError creates a validation error
+// ValidationError creates a 400 Bad Request validation error with optional details.
 func ValidationError(details interface{}) *AppError {
 	return &AppError{
 		Err:        ErrValidation,
-		Message:    "Validation failed",
+		Message:    "validation failed",
 		StatusCode: http.StatusBadRequest,
 		Details:    details,
 	}
 }
 
-// CCXTError creates an error specific to CCXT operations
-// Maps common CCXT errors to appropriate HTTP status codes
+// ServiceUnavailable creates a 503 Service Unavailable error.
+func ServiceUnavailable(msg string) *AppError {
+	return &AppError{
+		Err:        errors.New("service unavailable"),
+		Message:    msg,
+		StatusCode: http.StatusServiceUnavailable,
+	}
+}
+
+// GatewayTimeout creates a 504 Gateway Timeout error.
+func GatewayTimeout(msg string) *AppError {
+	return &AppError{
+		Err:        errors.New("gateway timeout"),
+		Message:    msg,
+		StatusCode: http.StatusGatewayTimeout,
+	}
+}
+
+// CCXTError maps CCXT library errors to appropriate HTTP status codes and messages.
+// Returns nil if err is nil.
 func CCXTError(err error) *AppError {
 	if err == nil {
 		return nil
 	}
 
-	errMsg := err.Error()
-	statusCode := http.StatusInternalServerError
-	message := "CCXT operation failed"
+	msg := err.Error()
+	code := http.StatusInternalServerError
+	text := "exchange operation failed"
 
-	// Map common CCXT error patterns to HTTP status codes
+	// CCXT error pattern matching
 	switch {
-	case contains(errMsg, "exchange not found") || contains(errMsg, "no exchange"):
-		statusCode = http.StatusBadRequest
-		message = "Invalid exchange ID provided"
-	case contains(errMsg, "not supported") || contains(errMsg, "not implemented"):
-		statusCode = http.StatusBadRequest
-		message = "Operation not supported by this exchange"
-	case contains(errMsg, "timeout") || contains(errMsg, "connection refused"):
-		statusCode = http.StatusGatewayTimeout
-		message = "Exchange connection timeout"
-	case contains(errMsg, "429") || contains(errMsg, "rate limit"):
-		statusCode = http.StatusTooManyRequests
-		message = "Rate limit exceeded by exchange"
-	case contains(errMsg, "503") || contains(errMsg, "unavailable"):
-		statusCode = http.StatusServiceUnavailable
-		message = "Exchange service temporarily unavailable"
-	case contains(errMsg, "network") || contains(errMsg, "i/o timeout"):
-		statusCode = http.StatusBadGateway
-		message = "Network error communicating with exchange"
+	case isCCXTExchangeError(msg):
+		code = http.StatusBadRequest
+		text = "invalid exchange"
+	case isCCXTNotSupportedError(msg):
+		code = http.StatusBadRequest
+		text = "operation not supported by this exchange"
+	case isCCXTTimeoutError(msg):
+		code = http.StatusGatewayTimeout
+		text = "exchange connection timeout"
+	case isCCXTRateLimitError(msg):
+		code = http.StatusTooManyRequests
+		text = "exchange rate limit exceeded"
+	case isCCXTUnavailableError(msg):
+		code = http.StatusServiceUnavailable
+		text = "exchange service unavailable"
+	case isCCXTNetworkError(msg):
+		code = http.StatusBadGateway
+		text = "network error communicating with exchange"
 	}
 
 	return &AppError{
 		Err:        err,
-		Message:    message,
-		StatusCode: statusCode,
-		Details:    errMsg,
+		Message:    text,
+		StatusCode: code,
+		Details:    msg,
 	}
 }
 
-// ServiceUnavailable creates a service unavailable error
-func ServiceUnavailable(message string) *AppError {
-	return &AppError{
-		Err:        errors.New("service unavailable"),
-		Message:    message,
-		StatusCode: http.StatusServiceUnavailable,
-	}
+// CCXT error pattern checkers
+func isCCXTExchangeError(msg string) bool {
+	return containsIgnoreCase(msg, "exchange not found", "no exchange", "invalid exchange")
 }
 
-// GatewayTimeout creates a gateway timeout error
-func GatewayTimeout(message string) *AppError {
-	return &AppError{
-		Err:        errors.New("gateway timeout"),
-		Message:    message,
-		StatusCode: http.StatusGatewayTimeout,
-	}
+func isCCXTNotSupportedError(msg string) bool {
+	return containsIgnoreCase(msg, "not supported", "not implemented")
 }
 
-// contains checks if a string contains a substring (case-insensitive)
-func contains(s, substr string) bool {
-	if len(s) == 0 || len(substr) == 0 {
+func isCCXTTimeoutError(msg string) bool {
+	return containsIgnoreCase(msg, "timeout", "connection refused", "connection reset")
+}
+
+func isCCXTRateLimitError(msg string) bool {
+	return containsIgnoreCase(msg, "429", "rate limit", "too many requests")
+}
+
+func isCCXTUnavailableError(msg string) bool {
+	return containsIgnoreCase(msg, "503", "unavailable", "service unavailable")
+}
+
+func isCCXTNetworkError(msg string) bool {
+	return containsIgnoreCase(msg, "network", "i/o timeout", "connection error")
+}
+
+// containsIgnoreCase checks if s contains any of the given substrings (case-insensitive).
+func containsIgnoreCase(s string, substrings ...string) bool {
+	if len(s) == 0 {
 		return false
 	}
-	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+	lower := strings.ToLower(s)
+	for _, sub := range substrings {
+		if len(sub) > 0 && strings.Contains(lower, strings.ToLower(sub)) {
+			return true
+		}
+	}
+	return false
 }

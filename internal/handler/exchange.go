@@ -7,6 +7,7 @@ import (
 	ccxt "github.com/ccxt/ccxt/go/v4"
 	"github.com/gin-gonic/gin"
 	"github.com/sukruozdemir/chartwise-api-go/internal/dto"
+	"github.com/sukruozdemir/chartwise-api-go/pkg/errors"
 )
 
 // ExchangeHandler holds exchange related handlers
@@ -24,38 +25,28 @@ func (h *ExchangeHandler) RegisterRoutes(rg *gin.RouterGroup) {
 func (h *ExchangeHandler) GetSymbols(c *gin.Context) {
 	name := strings.ToLower(c.Param("name"))
 	if name == "" {
-		c.JSON(http.StatusBadRequest, dto.ErrorResponse{
-			Error:   "exchange_name_required",
-			Message: "Exchange name required",
-		})
+		c.Error(errors.BadRequest("exchange name is required"))
 		return
 	}
 
-	ex, ok := ccxt.DynamicallyCreateInstance(name, make(map[string]interface{}))
+	ex, ok := ccxt.DynamicallyCreateInstance(name, make(map[string]any))
 	if !ok {
-		c.JSON(http.StatusBadRequest, dto.ErrorResponse{
-			Error:   "unsupported_exchange",
-			Message: "Unsupported exchange: " + name,
-		})
+		c.Error(errors.BadRequest("invalid exchange: " + name))
 		return
 	}
 
-	result := <-ex.LoadMarkets()
-	if err, ok := result.(error); ok {
-		c.JSON(http.StatusInternalServerError, dto.ErrorResponse{
-			Error:   "exchange_load_failed",
-			Message: err.Error(),
-		})
+	markets := <-ex.LoadMarkets()
+	if err, ok := markets.(error); ok {
+		c.Error(errors.CCXTError(err))
 		return
 	}
 
-	symbols := ex.GetSymbols()
 	c.JSON(http.StatusOK, dto.SuccessResponse{
 		Success: true,
-		Message: "[" + strings.ToUpper(name) + "] Symbols loaded",
-		Data: map[string]interface{}{
+		Message: "symbols loaded",
+		Data: map[string]any{
 			"exchange": name,
-			"symbols":  symbols,
+			"symbols":  markets,
 		},
 	})
 }
