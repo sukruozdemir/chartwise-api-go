@@ -16,6 +16,7 @@ type ExchangeService interface {
 	GetSymbols(exchangeName, filterType string, shortList bool) (*ExchangeSymbolsResult, error)
 	GetAvailableExchanges() (*AvailableExchangesResult, error)
 	ClearCache(exchangeName string)
+	FetchDataWithLookback(exchangeName string, symbol MarketSymbol, timeframe string, requestedDataCount int) ([][]any, error)
 }
 
 // ExchangeSymbolsResult represents the result of getting symbols
@@ -281,4 +282,10 @@ func (s *exchangeService) sortExchangesByID(exchanges []Exchange) {
 	sort.SliceStable(exchanges, func(i, j int) bool {
 		return exchanges[i].ID < exchanges[j].ID
 	})
+}
+
+// FetchDataWithLookback fetches historical OHLCV data with specified lookback period
+func (s *exchangeService) FetchDataWithLookback(exchangeName string, symbol MarketSymbol, timeframe string, requestedDataCount int) ([][]interface{}, error) {
+	// Delegate to parallel implementation for better performance
+	return s.FetchDataWithLookbackParallel(exchangeName, symbol, timeframe, requestedDataCount)
 }

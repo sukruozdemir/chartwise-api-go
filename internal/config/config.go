@@ -16,6 +16,7 @@ type Config struct {
 	Server    ServerConfig
 	RateLimit RateLimitConfig
 	Cache     CacheConfig
+	OHLCV     OHLCVConfig
 }
 
 type AppConfig struct {
@@ -58,6 +59,12 @@ type CacheConfig struct {
 	TTL          time.Duration
 	MaxSize      int
 	MaxInstances int
+}
+
+type OHLCVConfig struct {
+	DefaultLimit    int
+	RateLimitBuffer float64
+	MaxWorkers      int
 }
 
 func LoadConfig() (*Config, error) {
@@ -114,6 +121,11 @@ func LoadConfig() (*Config, error) {
 			MaxSize:      viper.GetInt("CACHE_MAX_SIZE"),
 			MaxInstances: viper.GetInt("CACHE_MAX_INSTANCES"),
 		},
+		OHLCV: OHLCVConfig{
+			DefaultLimit:    viper.GetInt("OHLCV_DEFAULT_LIMIT"),
+			RateLimitBuffer: viper.GetFloat64("OHLCV_RATE_LIMIT_BUFFER"),
+			MaxWorkers:      viper.GetInt("OHLCV_MAX_WORKERS"),
+		},
 	}
 
 	if err := config.Validate(); err != nil {
@@ -159,6 +171,11 @@ func setDefaults() {
 	viper.SetDefault("CACHE_TTL", "15m")
 	viper.SetDefault("CACHE_MAX_SIZE", "100")
 	viper.SetDefault("CACHE_MAX_INSTANCES", "10")
+
+	// OHLCV defaults
+	viper.SetDefault("OHLCV_DEFAULT_LIMIT", "1000")
+	viper.SetDefault("OHLCV_RATE_LIMIT_BUFFER", "0.5") // Reduced from 1.1 to 0.5 (500ms to 50ms sleep)
+	viper.SetDefault("OHLCV_MAX_WORKERS", "5")
 }
 
 func (c *Config) Validate() error {
