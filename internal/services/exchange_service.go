@@ -14,6 +14,7 @@ import (
 // ExchangeService defines the interface for exchange operations
 type ExchangeService interface {
 	GetSymbols(exchangeName, filterType string, shortList bool) (*ExchangeSymbolsResult, error)
+	GetAvailableExchanges() (*AvailableExchangesResult, error)
 	ClearCache(exchangeName string)
 }
 
@@ -22,6 +23,20 @@ type ExchangeSymbolsResult struct {
 	Exchange string         `json:"exchange"`
 	Spot     []MarketSymbol `json:"spot"`
 	Swap     []MarketSymbol `json:"swap"`
+}
+
+// AvailableExchangesResult represents the result of getting available exchanges
+type AvailableExchangesResult struct {
+	Exchanges []Exchange `json:"exchanges"`
+	Total     int        `json:"total"`
+}
+
+// Exchange represents a single exchange with basic info
+type Exchange struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Country string `json:"country,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // MarketSymbol represents a single market symbol
@@ -45,6 +60,35 @@ func NewExchangeService(log *logger.Logger, cfg *config.Config) ExchangeService 
 		logger: log,
 		config: cfg,
 	}
+}
+
+// GetAvailableExchanges retrieves a list of all available exchanges from CCXT
+func (s *exchangeService) GetAvailableExchanges() (*AvailableExchangesResult, error) {
+	s.logger.Debug("Fetching list of available exchanges")
+
+	exchanges := ccxt.Exchanges
+	if len(exchanges) == 0 {
+		return nil, errors.InternalServer("no exchanges available from CCXT")
+	}
+
+	// Convert to result structure with sorting
+	exchangeList := make([]Exchange, 0, len(exchanges))
+	for _, id := range exchanges {
+		exchangeList = append(exchangeList, Exchange{
+			ID:   id,
+			Name: id,
+		})
+	}
+
+	// Sort alphabetically by ID
+	s.sortExchangesByID(exchangeList)
+
+	s.logger.Infof("Retrieved %d available exchanges", len(exchangeList))
+
+	return &AvailableExchangesResult{
+		Exchanges: exchangeList,
+		Total:     len(exchangeList),
+	}, nil
 }
 
 // GetSymbols retrieves symbols for a given exchange with optional filtering
@@ -229,5 +273,12 @@ func (s *exchangeService) sortMarketsByBase(markets []MarketSymbol) {
 		bi, _ := markets[i]["base"].(string)
 		bj, _ := markets[j]["base"].(string)
 		return bi < bj
+	})
+}
+
+// sortExchangesByID sorts exchanges alphabetically by ID
+func (s *exchangeService) sortExchangesByID(exchanges []Exchange) {
+	sort.SliceStable(exchanges, func(i, j int) bool {
+		return exchanges[i].ID < exchanges[j].ID
 	})
 }

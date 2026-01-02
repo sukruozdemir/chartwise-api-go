@@ -1,5 +1,23 @@
 package dto
 
+// AvailableExchangesRequest represents the request parameters for getting available exchanges
+type AvailableExchangesRequest struct {
+}
+
+// AvailableExchangesResponse represents the response for available exchanges
+type AvailableExchangesResponse struct {
+	Exchanges []ExchangeInfo `json:"exchanges"`
+	Total     int            `json:"total"`
+}
+
+// ExchangeInfo represents a single exchange
+type ExchangeInfo struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Country string `json:"country,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
 // ExchangeSymbolsRequest represents the request parameters for getting exchange symbols
 type ExchangeSymbolsRequest struct {
 	ExchangeName string `uri:"name" binding:"required"`

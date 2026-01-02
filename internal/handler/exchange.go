@@ -28,7 +28,34 @@ func NewExchangeHandler(log *logger.Logger, exchangeSvc services.ExchangeService
 // RegisterRoutes registers exchange routes on the provided router group
 func (h *ExchangeHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	grp := rg.Group("/exchange")
+	grp.GET("", h.GetAvailableExchanges)
 	grp.GET("/:name/symbols", h.GetSymbols)
+}
+
+// GetAvailableExchanges returns a list of all supported exchanges from CCXT
+//
+// @Summary Get Available Exchanges
+// @Description Retrieves list of all supported cryptocurrency exchanges
+// @Tags exchange
+// @Accept json
+// @Produce json
+// @Success 200 {object} dto.SuccessResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /api/v1/exchange [get]
+func (h *ExchangeHandler) GetAvailableExchanges(c *gin.Context) {
+	// Call service layer
+	result, err := h.exchangeService.GetAvailableExchanges()
+	if err != nil {
+		c.Error(err)
+		return
+	}
+
+	// Return success response
+	c.JSON(http.StatusOK, dto.SuccessResponse{
+		Success: true,
+		Message: "exchanges loaded successfully",
+		Data:    result,
+	})
 }
 
 // GetSymbols returns symbols for the named exchange using ccxt go bindings with caching
