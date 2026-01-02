@@ -4,22 +4,22 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sukruozdemir/chartwise-api-go/internal/config"
 	"github.com/sukruozdemir/chartwise-api-go/internal/dto"
+	"github.com/sukruozdemir/chartwise-api-go/internal/services"
 	"github.com/sukruozdemir/chartwise-api-go/pkg/logger"
 )
 
 // Handler holds dependencies for HTTP handlers
 type Handler struct {
-	config *config.Config
-	logger *logger.Logger
+	logger        *logger.Logger
+	healthService services.HealthService
 }
 
 // NewHandler creates a new handler instance
-func NewHandler(cfg *config.Config, log *logger.Logger) *Handler {
+func NewHandler(log *logger.Logger, healthSvc services.HealthService) *Handler {
 	return &Handler{
-		config: cfg,
-		logger: log,
+		logger:        log,
+		healthService: healthSvc,
 	}
 }
 
@@ -32,17 +32,12 @@ func NewHandler(cfg *config.Config, log *logger.Logger) *Handler {
 // @Success 200 {object} dto.SuccessResponse
 // @Router /healthz [get]
 func (h *Handler) HealthCheck(c *gin.Context) {
-	healthData := gin.H{
-		"status":  "ok",
-		"version": h.config.App.Version,
-		"env":     h.config.App.Env,
-		"name":    h.config.App.Name,
-	}
+	healthStatus := h.healthService.GetHealthStatus()
 
 	c.JSON(http.StatusOK, dto.SuccessResponse{
 		Success: true,
-		Message: "Success",
-		Data:    healthData,
+		Message: "Service is healthy",
+		Data:    healthStatus,
 	})
 }
 
@@ -55,15 +50,12 @@ func (h *Handler) HealthCheck(c *gin.Context) {
 // @Success 200 {object} dto.SuccessResponse
 // @Router /readyz [get]
 func (h *Handler) Ready(c *gin.Context) {
-	// TODO: Add actual readiness checks (database, cache, etc.)
-	readinessData := gin.H{
-		"ready": true,
-	}
+	readinessStatus := h.healthService.GetReadinessStatus()
 
 	c.JSON(http.StatusOK, dto.SuccessResponse{
 		Success: true,
-		Message: "Ready",
-		Data:    readinessData,
+		Message: "Service is ready",
+		Data:    readinessStatus,
 	})
 }
 
@@ -76,17 +68,12 @@ func (h *Handler) Ready(c *gin.Context) {
 // @Success 200 {object} dto.SuccessResponse
 // @Router /api/v1/info [get]
 func (h *Handler) Info(c *gin.Context) {
-	infoData := gin.H{
-		"name":        h.config.App.Name,
-		"version":     h.config.App.Version,
-		"environment": h.config.App.Env,
-		"api_version": "v1",
-	}
+	apiInfo := h.healthService.GetAPIInfo()
 
 	c.JSON(http.StatusOK, dto.SuccessResponse{
 		Success: true,
-		Message: "Info",
-		Data:    infoData,
+		Message: "API Information",
+		Data:    apiInfo,
 	})
 }
 

@@ -7,9 +7,11 @@ import (
 	"github.com/sukruozdemir/chartwise-api-go/internal/config"
 	"github.com/sukruozdemir/chartwise-api-go/internal/handler"
 	"github.com/sukruozdemir/chartwise-api-go/internal/middleware"
+	"github.com/sukruozdemir/chartwise-api-go/internal/services"
 	"github.com/sukruozdemir/chartwise-api-go/pkg/logger"
 )
 
+// SetupRouter initializes the Gin router with all middleware and routes
 func SetupRouter(cfg *config.Config) *gin.Engine {
 	// Set Gin mode based on environment
 	if cfg.IsProd() {
@@ -20,7 +22,7 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 
 	r := gin.New()
 
-	// Initialize logger once, reuse across middleware
+	// Initialize logger once, reuse across middleware and services
 	appLogger := logger.NewLoggerWithLevel(cfg.Log.Level, cfg.Log.Format)
 
 	// Global middleware (order matters!)
@@ -48,8 +50,13 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 		c.Next()
 	})
 
-	// Initialize handlers
-	h := handler.NewHandler(cfg, appLogger)
+	// Initialize services (business logic layer)
+	healthService := services.NewHealthService(cfg, appLogger)
+	exchangeService := services.NewExchangeService(appLogger, cfg)
+
+	// Initialize handlers (HTTP layer) with dependency injection
+	h := handler.NewHandler(appLogger, healthService)
+	exHandler := handler.NewExchangeHandler(appLogger, exchangeService)
 
 	// Root health check routes (standard practice for K8s/health checks)
 	r.GET("/healthz", h.HealthCheck)
@@ -64,22 +71,23 @@ func SetupRouter(cfg *config.Config) *gin.Engine {
 		// Ping for testing
 		v1.GET("/ping", func(c *gin.Context) {
 			c.JSON(200, gin.H{
+				"success": true,
 				"message": "pong",
-				"version": c.GetString("app_version"),
+				"data": gin.H{
+					"version": c.GetString("app_version"),
+				},
 			})
 		})
 
 		// Exchange routes
-		exHandler := &handler.ExchangeHandler{}
 		exHandler.RegisterRoutes(v1)
 
-		// TODO: Add your API routes here
-		// Example: charts := v1.Group("/charts")
-		// charts.GET("", h.ListCharts)
-		// charts.POST("", h.CreateChart)
+		// TODO: Add your API routes here as new handlers are created
+		// Example: chartHandler := handler.NewChartHandler(logger, chartService)
+		//          chartHandler.RegisterRoutes(v1)
 	}
 
-	// 404 handler
+	// 404 and 405 handlers
 	r.NoRoute(handler.NotFoundHandler)
 	r.NoMethod(handler.MethodNotAllowedHandler)
 

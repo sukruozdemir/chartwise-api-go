@@ -1,88 +1,102 @@
-## Docker & Deployment Workflow
+# ChartWise API - AI Copilot Instructions
 
-### Local Development
+## Architecture Overview
 
-- Run directly with Go:
-  ```bash
-  go run ./cmd/api/server.go
-  ```
-- Use `.env` for environment variables (see `.env.example`).
-- For rapid iteration, use Docker Compose with hot reload (see below).
+**ChartWise** is a clean-architecture Go REST API using **Gin framework** with strict layer separation:
 
-### Docker Compose
+```
+HTTP Request → Middleware Stack → Router → Handler → Service Layer → External APIs
+```
 
-- Development workflow uses the `development` target in the Dockerfile and mounts the source code for live reload via [Air](https://github.com/cosmtrek/air).
-- Start with:
-  ```bash
-  ````instructions
-  # ChartWise API — Copilot Instructions (concise)
+### Key Architectural Layers
 
-  - **Purpose:** Get an AI agent productive quickly: how the app is wired, common edits, run/build commands, and where to look for patterns.
+1. **Middleware Pipeline** (`internal/middleware/`): Recovery, RequestID, Logger, CORS, Compression, Response wrapping, Timeout, RateLimit
+2. **HTTP Handlers** (`internal/handler/`): Parse request, validate input, call services, return responses
+3. **Service Layer** (`internal/services/`): Business logic, caching, data transformation
+4. **DTOs** (`internal/dto/`): Strongly-typed request/response objects
+5. **Configuration** (`internal/config/`): Environment-based config via Viper
+6. **Error Handling** (`pkg/errors/`): Centralized `AppError` with HTTP status codes
 
-  - **Run / Build:**
-    - Install deps: `go mod download && go mod tidy`
-    - Run locally: `go run ./cmd/api/server.go`
-    - Build: `go build -o ./bin/api ./cmd/api/server.go`
-    - Docker dev: `docker-compose up --build` (uses Air for hot reload). See Dockerfile targets for `development` and `production`.
+## Development Patterns & Conventions
 
-  - **High-level architecture:**
-    - Entry: [cmd/api/server.go](cmd/api/server.go#L1) boots config → logger → router.
-    - Routing: [internal/router/router.go](internal/router/router.go#L1) registers middleware and route groups (look for `SetupRouter`).
-    - Handlers: `internal/handler/*` use a `*Handler` receiver that holds `config` and `logger`.
-    - Middleware: `internal/middleware/` implements response wrapping, timeouts, request IDs, logging, CORS, compression, and rate-limiting.
-    - Utilities: app errors and logger wrapper live in `pkg/errors` and `pkg/logger`.
+### Dependency Injection
+All services and handlers receive dependencies via constructor functions:
+```go
+// Always named NewServiceName(logger *Logger, config *Config) ServiceInterface
+healthService := services.NewHealthService(cfg, appLogger)
+h := handler.NewHandler(appLogger, healthService)
+```
 
-  - **Critical patterns to follow (examples):**
-    - Middleware order matters: Recovery → RequestID → Logger → CORS → Compression → Response → Timeout → RateLimit (see `SetupRouter`).
-    - Error handling: handlers push errors with `c.Error(...)` using `pkg/errors` AppError helpers. See `pkg/errors/errors.go` for constructors.
-    - Responses: success/error envelope produced by `internal/middleware/response.go` (handlers call `c.JSON` or `c.Error`).
-    - Config: uses Viper in `internal/config/config.go` — prefer env-driven config keys described there.
+### Error Handling
+- Use sentinel errors (`errors.BadRequest()`, `errors.NotFound()`)
+- Wrap errors with context: `errors.Wrap(err, "additional context")`
+- HTTP status codes auto-mapped in middleware
+- Example: `errors.BadRequest("exchange name is required")` → HTTP 400
 
-  ````instructions
-  # ChartWise API — Copilot Instructions (concise)
+### Logging
+- Use injected `*logger.Logger` (Zap-based wrapper)
+- Structured logging with key-value pairs: `logger.Info("msg", "key", value)`
+- Logger levels: debug, info, warn, error, fatal
+- Log format (json/console) configurable via `LOG_FORMAT` env var
 
-  - **Purpose:** Get an AI agent productive quickly: how the app is wired, common edits, run/build commands, and where to look for patterns.
+### Service Layer Patterns
+- All services implement interfaces defined in the same package (e.g., `ExchangeService interface`)
+- Use sync.Map for thread-safe caching with expiration
+- Example caching pattern in `ExchangeService.getMarketsWithCache()`
 
-  - **Run / Build:**
-    - Install deps: `go mod download && go mod tidy`
-    - Run locally: `go run ../cmd/api/server.go`
-    - Build: `go build -o ./bin/api ../cmd/api/server.go`
-    - Docker dev: `docker-compose up --build` (uses Air for hot reload). See Dockerfile targets for `development` and `production` in the repo root.
+### Router Configuration
+- Routes registered in `router.SetupRouter()` 
+- API versioning via `/api/v1` group
+- Health check endpoints at root: `/healthz`, `/readyz` (Kubernetes standard)
+- Middleware order matters - defined in `SetupRouter()`
 
-  - **High-level architecture:**
-    - Entry: [cmd/api/server.go](../cmd/api/server.go#L1) boots config → logger → router.
-    - Routing: [internal/router/router.go](../internal/router/router.go#L1) registers middleware and route groups (look for `SetupRouter`).
-    - Handlers: `../internal/handler/*` use a `*Handler` receiver that holds `config` and `logger`.
-    - Middleware: `../internal/middleware/` implements response wrapping, timeouts, request IDs, logging, CORS, compression, and rate-limiting.
-    - Utilities: app errors and logger wrapper live in [pkg/errors](../pkg/errors) and [pkg/logger](../pkg/logger).
+## Adding New Features
 
-  - **Critical patterns to follow (examples):**
-    - Middleware order matters: Recovery → RequestID → Logger → CORS → Compression → Response → Timeout → RateLimit (see `SetupRouter`).
-    - Error handling: handlers push errors with `c.Error(...)` using `../pkg/errors` AppError helpers (see `../pkg/errors/errors.go`).
-    - Responses: success/error envelope produced by `../internal/middleware/response.go` (handlers call `c.JSON` or `c.Error`).
-    - Config: uses Viper in [internal/config/config.go](../internal/config/config.go) — prefer env-driven config keys described there.
+### Adding a New HTTP Endpoint
+1. Create handler in `internal/handler/` (e.g., `user_handler.go`)
+2. Define service interface & implementation in `internal/services/`
+3. Create DTOs in `internal/dto/` for request/response
+4. Register routes in `router.SetupRouter()` using dependency-injected handler
+5. Follow existing pattern: validate input → call service → handle error → return response
 
-  - **When adding features:**
-    - Add service/business logic in a new `service` package (not present yet) and inject into handlers.
-    - Add handler in `internal/handler/NAME.go` with `func (h *Handler) YourAction(c *gin.Context)` and register its route in `SetupRouter` under `/api/v1`.
+### Configuration Management
+- Add new config struct in `internal/config/config.go`
+- Read from environment variables via `viper.GetString()`, etc.
+- Env var naming: `UPPERCASE_WITH_UNDERSCORES`
+- Load during startup in `config.LoadConfig()`
 
-  - **Quick code examples from repo:**
-    - Validate and return error pattern: `if err := c.ShouldBindJSON(&req); err != nil { c.Error(errors.New(http.StatusBadRequest, err.Error(), nil)); return }`
-    - Return success: `c.JSON(http.StatusOK, result)` (response middleware wraps format).
+## Testing & Running
 
-  - **Env & runtime flags:**
-    - `.env` is supported; Docker uses `--env-file` and `docker-compose` mounts.
-    - Toggleable behaviors: `RATE_LIMIT.ENABLED`, `REQUESTS_PER_SECOND`, `BURST`, and `LOG.FORMAT` (json|console).
+### Build & Run
+```bash
+go run ./cmd/api/main.go           # Development mode
+go build -o bin/api ./cmd/api/     # Production binary
+```
 
-  - **Files to inspect first when changing behavior:**
-    - Router/middleware: [internal/router/router.go](../internal/router/router.go#L1) and `../internal/middleware/*.go`.
-    - Config: [internal/config/config.go](../internal/config/config.go#L1).
-    - Error helpers: [pkg/errors/errors.go](../pkg/errors/errors.go#L1).
-    - Entrypoint: [cmd/api/server.go](../cmd/api/server.go#L1).
+### Docker
+```bash
+docker build -t chartwise-api .
+docker-compose up                  # Full stack with dependencies
+```
 
-  - **Non-obvious conventions:**
-    - Handlers use `c.Error()` + AppError types instead of returning HTTP directly — rely on response middleware.
-    - No DB/repository layer yet; prefer adding a `service` + `repository` package rather than placing business logic in handlers.
+### Testing API
+```bash
+curl http://localhost:8080/api/v1/ping
+curl http://localhost:8080/api/v1/exchange/symbols?exchange=binance
+```
 
-  Please review and tell me if you want more examples, other file links, or a longer developer workflow section.
-  ````
+## Project Specifics
+
+- **Main Entry Point**: [cmd/api/main.go](../cmd/api/main.go) - initializes config, logger, router, and HTTP server
+- **Router Setup**: [internal/router/router.go](../internal/router/router.go) - middleware order and route registration
+- **Error Types**: [pkg/errors/errors.go](../pkg/errors/errors.go) - AppError with HTTP status mapping
+- **Exchange Service**: [internal/services/exchange_service.go](../internal/services/exchange_service.go) - CCXT integration, market caching
+- **Config Structure**: [internal/config/config.go](../internal/config/config.go) - all environment-based settings
+
+## Important Notes
+
+- **Middleware order matters** - Recovery first, Response wrapper before Timeout
+- **Request context**: Each request gets unique RequestID and timeout deadline
+- **Rate limiting**: Configurable via `RATE_LIMIT_ENABLED`, `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`
+- **Compression**: Auto-enabled for responses > threshold
+- **CORS**: Configurable origins/methods via environment variables
